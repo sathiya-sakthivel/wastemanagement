@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Waste Management Dashboard</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            background-color: #f8f9fa;
+        }
+        .card {
+            margin-bottom: 20px;
+        }
+        .status-normal {
+            background-color: #d4edda;
+            color: #155724;
+        }
+        .status-almost-full {
+            background-color: #fff3cd;
+            color: #856404;
+        }
+        .status-full {
+            background-color: #f8d7da;
+            color: #721c24;
+        }
+        .navbar-brand {
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+        <div class="container">
+            <a class="navbar-brand" href="#">Smart Waste Management</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item">
+                        <a class="nav-link" href="/">Home</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link active" href="/dashboard">Dashboard</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="/manage">Manage</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="/about">About</a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mt-4">
+        <div class="row">
+            <div class="col-md-12">
+                <h1 class="mb-4">Waste Management Dashboard</h1>
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header">
+                        <h5>Bin Status Overview</h5>
+                    </div>
+                    <div class="card-body">
+                        <canvas id="statusChart"></canvas>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header">
+                        <h5>Fill Levels</h5>
+                    </div>
+                    <div class="card-body">
+                        <canvas id="fillChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="col-md-12">
+                <div class="card">
+                    <div class="card-header">
+                        <h5>Bin Details</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-striped" id="bins-table">
+                                <thead>
+                                    <tr>
+                                        <th>ID</th>
+                                        <th>Location</th>
+                                        <th>Capacity</th>
+                                        <th>Current Level (%)</th>
+                                        <th>Status</th>
+                                        <th>Last Updated</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        let statusChart, fillChart;
+
+        async function fetchDashboard() {
+            try {
+                const response = await fetch('/api/dashboard');
+                const data = await response.json();
+                updateTable(data.bins);
+                updateCharts(data.bins);
+            } catch (error) {
+                console.error('Error fetching dashboard data:', error);
+            }
+        }
+
+        function updateTable(bins) {
+            const tbody = document.querySelector('#bins-table tbody');
+            tbody.innerHTML = '';
+            bins.forEach(bin => {
+                const row = document.createElement('tr');
+                let statusClass = 'status-normal';
+                if (bin.status === 'Almost Full') {
+                    statusClass = 'status-almost-full';
+                } else if (bin.status === 'Full') {
+                    statusClass = 'status-full';
+                }
+                row.innerHTML = `
+                    <td>${bin.id}</td>
+                    <td>${bin.location}</td>
+                    <td>${bin.capacity}</td>
+                    <td>${bin.current_level.toFixed(1)}</td>
+                    <td><span class="badge ${statusClass}">${bin.status}</span></td>
+                    <td>${bin.last_updated ? new Date(bin.last_updated).toLocaleString() : 'N/A'}</td>
+                `;
+                tbody.appendChild(row);
+            });
+        }
+
+        function updateCharts(bins) {
+            const statusCounts = { Normal: 0, 'Almost Full': 0, Full: 0 };
+            const fillLevels = bins.map(bin => ({ location: bin.location, level: bin.current_level }));
+
+            bins.forEach(bin => {
+                statusCounts[bin.status]++;
+            });
+
+            if (statusChart) statusChart.destroy();
+            if (fillChart) fillChart.destroy();
+
+            const statusCtx = document.getElementById('statusChart').getContext('2d');
+            statusChart = new Chart(statusCtx, {
+                type: 'pie',
+                data: {
+                    labels: Object.keys(statusCounts),
+                    datasets: [{
+                        data: Object.values(statusCounts),
+                        backgroundColor: ['#28a745', '#ffc107', '#dc3545']
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                        },
+                        title: {
+                            display: true,
+                            text: 'Bin Status Distribution'
+                        }
+                    }
+                }
+            });
+
+            const fillCtx = document.getElementById('fillChart').getContext('2d');
+            fillChart = new Chart(fillCtx, {
+                type: 'bar',
+                data: {
+                    labels: fillLevels.map(item => item.location),
+                    datasets: [{
+                        label: 'Fill Level (%)',
+                        data: fillLevels.map(item => item.level),
+                        backgroundColor: '#007bff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            max: 110
+                        }
+                    },
+                    plugins: {
+                        title: {
+                            display: true,
+                            text: 'Current Fill Levels by Location'
+                        }
+                    }
+                }
+            });
+        }
+
+        // Fetch data on load and every 10 seconds
+        fetchDashboard();
+        setInterval(fetchDashboard, 10000);
+    </script>
+</body>
+</html>
